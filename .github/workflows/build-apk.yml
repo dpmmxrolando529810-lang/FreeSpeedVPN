@@ -36,20 +36,33 @@ jobs:
       - name: Install Android SDK Platform 36 & Build Tools
         run: |
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          echo "Using Android SDK at: $SDK_ROOT"
           SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -name sdkmanager | head -n 1)
-          echo "Using sdkmanager at: $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
 
-      - name: Download Native hev-socks5-tunnel.aar
+      - name: Download & Auto-Align Native hev-socks5-tunnel.aar
         run: |
           mkdir -p app/libs
           AAR_URL=$(curl -s https://api.github.com/repos/heiher/hev-socks5-tunnel/releases/latest | grep -o 'https://[^"]*\.aar' | head -n 1)
           echo "Downloading AAR: $AAR_URL"
           curl -fL "$AAR_URL" -o app/libs/hev-socks5-tunnel.aar
-          ls -lh app/libs/hev-socks5-tunnel.aar
           test -s app/libs/hev-socks5-tunnel.aar
+          python3 - << 'PYEOF'
+          import zipfile, re
+          from pathlib import Path
+          with zipfile.ZipFile("app/libs/hev-socks5-tunnel.aar", "r") as zf:
+              aar_manifest = zf.read("AndroidManifest.xml").decode("utf-8", errors="ignore")
+              print("=== AAR AndroidManifest.xml ===")
+              print(aar_manifest)
+              m = re.search(r'package="([^"]+)"', aar_manifest)
+              if m:
+                  pkg = m.group(1)
+                  print("Detected AAR package:", pkg)
+                  mp = Path("app/src/main/AndroidManifest.xml")
+                  txt = mp.read_text(encoding="utf-8")
+                  txt = re.sub(r'tools:overrideLibrary="[^"]*"', f'tools:overrideLibrary="{pkg}"', txt)
+                  mp.write_text(txt, encoding="utf-8")
+          PYEOF
 
       - name: Build Native sing-box Engine (libsingbox.so arm64-v8a)
         run: |
@@ -61,7 +74,6 @@ jobs:
             -trimpath -ldflags "-s -w -buildid=" \
             -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libsingbox.so" \
             ./cmd/sing-box
-          ls -lh "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libsingbox.so"
 
       - name: Build Native WARP MASQUE Engine (libusque.so arm64-v8a)
         run: |
@@ -71,7 +83,6 @@ jobs:
             -trimpath -ldflags "-s -w -buildid=" \
             -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libusque.so" \
             .
-          ls -lh "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libusque.so"
 
       - name: Setup Gradle 8.11.1
         uses: gradle/actions/setup-gradle@v4
@@ -80,7 +91,7 @@ jobs:
 
       - name: Build Release APK
         run: |
-          gradle assembleRelease --no-daemon
+          gradle assembleRelease --no-daemon --stacktrace
 
       - name: Sign APK (V1 + V2 + V3 for Android 6-17 & HyperOS)
         run: |
