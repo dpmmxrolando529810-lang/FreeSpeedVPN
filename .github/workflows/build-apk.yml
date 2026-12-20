@@ -28,10 +28,10 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Set up Go 1.24
+      - name: Set up Go 1.25 (with auto toolchain for usque)
         uses: actions/setup-go@v5
         with:
-          go-version: '1.24'
+          go-version: '1.25'
 
       - name: Install Android SDK Platform 36 & Build Tools
         run: |
@@ -43,7 +43,9 @@ jobs:
       - name: Download & Auto-Align Native hev-socks5-tunnel.aar
         run: |
           mkdir -p app/libs
-          curl -fL "https://github.com/heiher/hev-socks5-tunnel/releases/latest/download/hev-socks5-tunnel.aar" -o app/libs/hev-socks5-tunnel.aar
+          AAR_URL="https://github.com/heiher/hev-socks5-tunnel/releases/latest/download/hev-socks5-tunnel.aar"
+          echo "Downloading AAR: $AAR_URL"
+          curl -fL "$AAR_URL" -o app/libs/hev-socks5-tunnel.aar
           test -s app/libs/hev-socks5-tunnel.aar
           python3 - << 'PYEOF'
           import zipfile, re
@@ -66,15 +68,9 @@ jobs:
           echo "Using NDK: $NDK_DIR"
           NDK_CC="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang"
           test -x "$NDK_CC"
-          git clone --depth 1 --branch v1.11.15 https://github.com/SagerNet/sing-box.git /tmp/sing-box
+          git clone --depth 1 --branch v1.14.10 https://github.com/SagerNet/sing-box.git /tmp/sing-box
           cd /tmp/sing-box
-          CGO_ENABLED=1 GOOS=android GOARCH=arm64 CC="$NDK_CC" \
-            CGO_LDFLAGS="-Wl,-z,max-page-size=16384" \
-            go build \
-            -tags "with_gvisor,with_quic,with_wireguard,with_utls,with_ech" \
-            -trimpath -ldflags "-s -w -buildid=" \
-            -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libsingbox.so" \
-            ./cmd/sing-box
+          GOTOOLCHAIN=auto CGO_ENABLED=1 GOOS=android GOARCH=arm64 CC="$NDK_CC" CGO_LDFLAGS="-Wl,-z,max-page-size=16384" go build -tags "with_quic,with_wireguard,with_utls,with_ech" -trimpath -ldflags "-s -w -buildid=" -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libsingbox.so" ./cmd/sing-box
 
       - name: Build Native WARP MASQUE Engine for Android (GOOS=android, 16KB aligned)
         run: |
@@ -82,12 +78,7 @@ jobs:
           NDK_CC="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android23-clang"
           git clone --depth 1 --branch main https://github.com/Diniboy1123/usque.git /tmp/usque
           cd /tmp/usque
-          CGO_ENABLED=1 GOOS=android GOARCH=arm64 CC="$NDK_CC" \
-            CGO_LDFLAGS="-Wl,-z,max-page-size=16384" \
-            go build \
-            -trimpath -ldflags "-s -w -buildid=" \
-            -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libusque.so" \
-            .
+          GOTOOLCHAIN=auto CGO_ENABLED=1 GOOS=android GOARCH=arm64 CC="$NDK_CC" CGO_LDFLAGS="-Wl,-z,max-page-size=16384" go build -trimpath -ldflags "-s -w -buildid=" -o "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libusque.so" .
 
       - name: Setup Gradle 8.11.1
         uses: gradle/actions/setup-gradle@v4
@@ -101,23 +92,12 @@ jobs:
       - name: Sign APK (V1 + V2 + V3 for Android 6-17 & HyperOS)
         run: |
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          keytool -genkey -v -keystore /tmp/freespeed.jks -keyalg RSA -keysize 2048 -validity 10000 \
-            -alias freespeed -storepass freespeed123 -keypass freespeed123 \
-            -dname "CN=FreeSpeedVPN, OU=Mobile, O=FreeSpeed, L=Yangon, S=Yangon, C=MM"
+          keytool -genkey -v -keystore /tmp/freespeed.jks -keyalg RSA -keysize 2048 -validity 10000 -alias freespeed -storepass freespeed123 -keypass freespeed123 -dname "CN=FreeSpeedVPN, OU=Mobile, O=FreeSpeed, L=Yangon, S=Yangon, C=MM"
           UNSIGNED_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
           ALIGNED_APK="FreeSpeedVPN-aligned.apk"
           SIGNED_APK="FreeSpeedVPN-v1.0.0-arm64-v8a.apk"
           "$SDK_ROOT/build-tools/36.0.0/zipalign" -p -f 4 "$UNSIGNED_APK" "$ALIGNED_APK"
-          "$SDK_ROOT/build-tools/36.0.0/apksigner" sign \
-            --ks /tmp/freespeed.jks \
-            --ks-pass pass:freespeed123 \
-            --key-pass pass:freespeed123 \
-            --ks-key-alias freespeed \
-            --v1-signing-enabled true \
-            --v2-signing-enabled true \
-            --v3-signing-enabled true \
-            --out "$SIGNED_APK" \
-            "$ALIGNED_APK"
+          "$SDK_ROOT/build-tools/36.0.0/apksigner" sign --ks /tmp/freespeed.jks --ks-pass pass:freespeed123 --key-pass pass:freespeed123 --ks-key-alias freespeed --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out "$SIGNED_APK" "$ALIGNED_APK"
           "$SDK_ROOT/build-tools/36.0.0/apksigner" verify --verbose "$SIGNED_APK"
 
       - name: Upload APK Artifact
