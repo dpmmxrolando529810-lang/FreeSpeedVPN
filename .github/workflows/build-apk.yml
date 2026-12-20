@@ -43,9 +43,7 @@ jobs:
       - name: Download & Auto-Align Native hev-socks5-tunnel.aar
         run: |
           mkdir -p app/libs
-          AAR_URL=$(curl -s https://api.github.com/repos/heiher/hev-socks5-tunnel/releases/latest | grep -o 'https://[^"]*\.aar' | head -n 1)
-          echo "Downloading AAR: $AAR_URL"
-          curl -fL "$AAR_URL" -o app/libs/hev-socks5-tunnel.aar
+          curl -fL "https://github.com/heiher/hev-socks5-tunnel/releases/latest/download/hev-socks5-tunnel.aar" -o app/libs/hev-socks5-tunnel.aar
           test -s app/libs/hev-socks5-tunnel.aar
           python3 - << 'PYEOF'
           import zipfile, re
