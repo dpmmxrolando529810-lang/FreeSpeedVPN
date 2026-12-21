@@ -57,7 +57,7 @@ jobs:
                   pkg = m.group(1)
                   mp = Path("app/src/main/AndroidManifest.xml")
                   txt = mp.read_text(encoding="utf-8")
-                  txt = re.sub(r'tools:overrideLibrary="[^"]*"', f'tools:overrideLibrary="{pkg}"', txt)
+                  txt = re.sub(r'tools:overrideLibrary="[^"]*"', f'tools:overrideLibrary="{pkg}, rikka.shizuku.api, rikka.shizuku.provider, rikka.shizuku.shared, rikka.shizuku.aidl"', txt)
                   mp.write_text(txt, encoding="utf-8")
           PYEOF
 
