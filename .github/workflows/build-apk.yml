@@ -85,30 +85,33 @@ jobs:
         with:
           gradle-version: 8.11.1
 
-      - name: Build Release APK
+      - name: Build Release APK (with Auto-Update Repo & Build Number)
         run: |
-          gradle assembleRelease --no-daemon --stacktrace
+          gradle assembleRelease -PAPP_VERSION_CODE=${{ github.run_number }} -PGITHUB_REPO=${{ github.repository }} --no-daemon --stacktrace
 
-      - name: Sign APK (V1 + V2 + V3 for Android 6-17 & HyperOS)
+      - name: Sign APK (Persistent Keystore for Seamless Auto-Updates)
         run: |
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          keytool -genkey -v -keystore /tmp/freespeed.jks -keyalg RSA -keysize 2048 -validity 10000 -alias freespeed -storepass freespeed123 -keypass freespeed123 -dname "CN=FreeSpeedVPN, OU=Mobile, O=FreeSpeed, L=Yangon, S=Yangon, C=MM"
+          KEYSTORE="app/freespeed-updater.jks"
+          if [ ! -f "$KEYSTORE" ]; then
+            keytool -genkey -v -keystore "$KEYSTORE" -keyalg RSA -keysize 2048 -validity 10000 -alias freespeed -storepass freespeed123 -keypass freespeed123 -dname "CN=FreeSpeedVPN, OU=Mobile, O=FreeSpeed, L=Yangon, S=Yangon, C=MM"
+          fi
           UNSIGNED_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
           ALIGNED_APK="FreeSpeedVPN-aligned.apk"
-          SIGNED_APK="FreeSpeedVPN-v1.0.0-arm64-v8a.apk"
+          SIGNED_APK="FreeSpeedVPN-v1.0.${{ github.run_number }}-arm64-v8a.apk"
           "$SDK_ROOT/build-tools/36.0.0/zipalign" -p -f 4 "$UNSIGNED_APK" "$ALIGNED_APK"
-          "$SDK_ROOT/build-tools/36.0.0/apksigner" sign --ks /tmp/freespeed.jks --ks-pass pass:freespeed123 --key-pass pass:freespeed123 --ks-key-alias freespeed --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out "$SIGNED_APK" "$ALIGNED_APK"
+          "$SDK_ROOT/build-tools/36.0.0/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:freespeed123 --key-pass pass:freespeed123 --ks-key-alias freespeed --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out "$SIGNED_APK" "$ALIGNED_APK"
           "$SDK_ROOT/build-tools/36.0.0/apksigner" verify --verbose "$SIGNED_APK"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FreeSpeedVPN-v1.0.0-arm64-v8a
-          path: FreeSpeedVPN-v1.0.0-arm64-v8a.apk
+          name: FreeSpeedVPN-v1.0.${{ github.run_number }}-arm64-v8a
+          path: FreeSpeedVPN-v1.0.${{ github.run_number }}-arm64-v8a.apk
 
-      - name: Create GitHub Release
+      - name: Create GitHub Release (for Auto-Update System)
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0-${{ github.run_number }}
-          name: FreeSpeed VPN v1.0.0 (Build #${{ github.run_number }})
-          files: FreeSpeedVPN-v1.0.0-arm64-v8a.apk
+          tag_name: v1.0.${{ github.run_number }}
+          name: FreeSpeed VPN v1.0.${{ github.run_number }}
+          files: FreeSpeedVPN-v1.0.${{ github.run_number }}-arm64-v8a.apk
